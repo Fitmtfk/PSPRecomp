@@ -13,21 +13,31 @@
 #include <unordered_map>
 #include <vector>
 
+// Code compiled into a separate module that the host loads at run time - a
+// recompiled overlay library - reaches the fast-path globals below through the
+// inline chain helpers. A Windows import library only satisfies a data symbol
+// when the reference is decorated, so such a module defines this macro.
+#if defined(_WIN32) && defined(PSPRECOMP_IMPORT_HOST_SYMBOLS)
+#define PSPRECOMP_HOST_DATA __declspec(dllimport)
+#else
+#define PSPRECOMP_HOST_DATA
+#endif
+
 namespace psprecomp {
 
 // generated direct-unit chaining stays on a zero-observer fast path.
 // Diagnostics flip this once for the process and transparently fall back to the
 // fully instrumented runtime lookup. Keeping this as a plain process-global bool
 // makes the common branch one predictable load instead of a hook/table walk.
-extern bool g_runtime_chain_observers_active;
+PSPRECOMP_HOST_DATA extern bool g_runtime_chain_observers_active;
 // Fast-path copy of the scheduler cadence. It is configured before guest
 // execution and lets compile-time direct AOT chains charge ordinary work
 // without calling an out-of-line helper on every cross-unit edge.
-extern std::uint64_t g_runtime_starvation_interval_fast;
+PSPRECOMP_HOST_DATA extern std::uint64_t g_runtime_starvation_interval_fast;
 // Same idea for the thread-switch generation used by every compile-time direct
 // chain. Keeping it as a public fast-path scalar avoids two out-of-line accessor
 // calls per chain when the compiler cannot see through a giant generated unit.
-extern std::uint64_t g_runtime_thread_switch_generation_fast;
+PSPRECOMP_HOST_DATA extern std::uint64_t g_runtime_thread_switch_generation_fast;
 
 #if defined(_MSC_VER)
 #define PSPRECOMP_RUNTIME_FORCEINLINE __forceinline
@@ -68,8 +78,7 @@ void set_runtime_thread_identity(std::int32_t uid, const std::string &name) noex
 class Runtime {
 public:
     using RecompiledFunction = void (*)(Runtime &, AllegrexContext &);
-    using RecompiledEntryFunction = void (*)(Runtime &, AllegrexContext &, std::uint16_t,
-                                             GuestMemory::AotFastView &);
+    using RecompiledEntryFunction = void (*)(Runtime &, AllegrexContext &, std::uint16_t, GuestMemory::AotFastView &);
     using HleFunction = std::function<void(Runtime &, AllegrexContext &)>;
     using NativeFastPath = void (*)(Runtime &, AllegrexContext &);
 
@@ -100,16 +109,17 @@ public:
     // Generated import wrappers have a stable numeric slot. Resolve the
     // library/NID hash maps only on the first call, then invoke the bound HLE
     // std::function directly on every subsequent frame.
-    void invoke_import_cached(std::uint32_t slot, std::string_view library,
-                              std::uint32_t nid, AllegrexContext &ctx);
+    void invoke_import_cached(std::uint32_t slot, std::string_view library, std::uint32_t nid, AllegrexContext &ctx);
     // Executes one registered AOT function in a caller-supplied context without
     // charging guest scheduler work. Used by host render integrations that must
     // call a pure guest math helper with an isolated stack/context.
-    [[nodiscard]] bool invoke_isolated_aot(std::uint32_t address,
-                                           AllegrexContext &ctx);
+    [[nodiscard]] bool invoke_isolated_aot(std::uint32_t address, AllegrexContext &ctx);
     // Profiles may register native replacements for selected guest functions.
     // Generated profile code can call this API without putting game-specific
     // addresses or implementations in the reusable runtime.
+    // Removes every registration in [start, end). A profile calls this before
+    // installing a different overlay into the same guest address window.
+    void unregister_functions(std::uint32_t start, std::uint32_t end);
     void register_native_fast_path(std::uint32_t address, NativeFastPath function);
     void invoke_native_fast_path(std::uint32_t address, AllegrexContext &ctx);
 
@@ -130,14 +140,13 @@ public:
     // only the return PC is insufficient because another PSP thread can resume
     // at the same address.  Depth is bounded so guest recursion cannot exhaust
     // the native stack.  PSPRECOMP_NO_CHAIN=1 disables it for A/B checks.
-    [[nodiscard]] bool invoke_chained_call(AllegrexContext &ctx,
-                                           GuestMemory::AotFastView *shared_aot_mem = nullptr);
+    [[nodiscard]] bool invoke_chained_call(AllegrexContext &ctx, GuestMemory::AotFastView *shared_aot_mem = nullptr);
     // Fast path for compile-time-known cross-unit targets.  Automatic AOT knows
     // the 16 KiB unit index and can avoid the large guest-PC dispatch table.
     // Units containing an import/HLE/host override fall back to the exact
     // per-PC chainability path at runtime.
-    [[nodiscard]] bool invoke_chained_unit(AllegrexContext &ctx, std::uint32_t unit_index,
-                                           GuestMemory::AotFastView *shared_aot_mem = nullptr);
+    [[nodiscard]] bool invoke_chained_unit(
+        AllegrexContext &ctx, std::uint32_t unit_index, GuestMemory::AotFastView *shared_aot_mem = nullptr);
 
     // compile-time unit chain.  Automatic AOT knows both the target
     // function symbol and bucket, so the normal path becomes a direct native
@@ -149,14 +158,13 @@ public:
     // poisons generated_units_[UnitIndex].  We then fall back to the old exact
     // path and unwind to outer dispatch instead of bypassing the replacement.
     template <auto Function, std::uint32_t UnitIndex, std::uint16_t DirectEntryId = 0u,
-              std::uint32_t DirectTargetPc = 0u>
+        std::uint32_t DirectTargetPc = 0u>
     [[nodiscard]] PSPRECOMP_RUNTIME_FORCEINLINE bool invoke_chained_direct(
         AllegrexContext &ctx, GuestMemory::AotFastView *shared_aot_mem = nullptr) {
 #if defined(PSPRECOMP_AOT_PRODUCTION_FASTPATHS)
         if (UnitIndex >= kGeneratedUnitFastCapacity || !generated_unit_layout_valid_) {
 #else
-        if (g_runtime_chain_observers_active ||
-            UnitIndex >= kGeneratedUnitFastCapacity ||
+        if (g_runtime_chain_observers_active || UnitIndex >= kGeneratedUnitFastCapacity ||
             !generated_unit_layout_valid_) {
 #endif
             if constexpr (DirectTargetPc != 0u) ctx.pc = DirectTargetPc;
@@ -202,8 +210,8 @@ public:
             ~DepthGuard() { --depth; }
         } guard(chain_depth_);
         if constexpr (DirectEntryId != 0u &&
-                      std::is_invocable_v<decltype(Function), Runtime &, AllegrexContext &, std::uint16_t,
-                                          GuestMemory::AotFastView &>) {
+            std::is_invocable_v<decltype(Function), Runtime &, AllegrexContext &, std::uint16_t,
+                GuestMemory::AotFastView &>) {
             if (shared_aot_mem != nullptr) {
                 Function(*this, ctx, DirectEntryId, *shared_aot_mem);
             } else {
@@ -211,7 +219,7 @@ public:
                 Function(*this, ctx, DirectEntryId, local_aot_mem);
             }
         } else if constexpr (DirectEntryId != 0u &&
-                             std::is_invocable_v<decltype(Function), Runtime &, AllegrexContext &, std::uint16_t>) {
+            std::is_invocable_v<decltype(Function), Runtime &, AllegrexContext &, std::uint16_t>) {
             Function(*this, ctx, DirectEntryId);
         } else {
             Function(*this, ctx);
@@ -238,9 +246,8 @@ public:
         return run_starvation_boundary(ctx);
     }
 
-    void register_generated_unit(std::uint32_t unit_index, std::uint32_t unit_address,
-                                 std::uint32_t unit_span, RecompiledFunction function,
-                                 RecompiledEntryFunction entry_function = nullptr);
+    void register_generated_unit(std::uint32_t unit_index, std::uint32_t unit_address, std::uint32_t unit_span,
+        RecompiledFunction function, RecompiledEntryFunction entry_function = nullptr);
     [[nodiscard]] std::uint64_t dispatch_work_count() const noexcept { return dispatch_work_count_; }
 
     AllegrexContext &cpu() noexcept;
@@ -260,9 +267,7 @@ private:
 
     struct TransparentStringHash {
         using is_transparent = void;
-        std::size_t operator()(std::string_view value) const noexcept {
-            return std::hash<std::string_view>{}(value);
-        }
+        std::size_t operator()(std::string_view value) const noexcept { return std::hash<std::string_view>{}(value); }
     };
     using HleLibrary = std::unordered_map<std::uint32_t, HleFunction>;
 
@@ -281,6 +286,11 @@ private:
     // direct-chain fast path. Keeping hook/context-token work here leaves the
     // other ~4095 boundaries as a counter increment + predictable compare.
     [[nodiscard]] bool run_starvation_boundary(AllegrexContext &ctx);
+    // Last resort when no function is registered at ctx.pc and the missing
+    // function hook did not resolve it: interpret the guest code instead of
+    // stopping. Returns false when the interpreter is disabled or the address
+    // holds nothing executable, and the caller keeps its own diagnostic.
+    [[nodiscard]] bool run_interpreter_fallback(AllegrexContext &ctx);
 
     GuestMemory memory_;
     NidRegistry nids_;
@@ -317,8 +327,7 @@ private:
     std::uint64_t dispatches_since_import_{};
     std::uint64_t chained_dispatches_{};
     std::uint64_t dispatch_work_count_{};
-    std::unordered_map<std::string, HleLibrary,
-                       TransparentStringHash, std::equal_to<>> hle_;
+    std::unordered_map<std::string, HleLibrary, TransparentStringHash, std::equal_to<>> hle_;
     std::unordered_map<std::uint32_t, NativeFastPath> native_fast_paths_;
     std::vector<const HleFunction *> import_bindings_;
     std::filesystem::path game_root_;
@@ -353,6 +362,19 @@ void register_generated_functions(Runtime &runtime);
 // dispatch loop roughly every `interval` outer dispatches so a presentation
 // layer can stay informative during long synchronous guest phases.  Passing a
 // null hook or a zero interval disables it and restores the previous loop.
+// Called when outer dispatch finds no function at `pc`. A profile can use it to
+// install code that only exists at run time (a loaded overlay) and return true
+// to have the dispatch retried; returning false stops the runtime as before.
+using RuntimeMissingFunctionHook = bool (*)(Runtime &, AllegrexContext &, std::uint32_t pc);
+void set_runtime_missing_function_hook(RuntimeMissingFunctionHook hook) noexcept;
+
+// Called when generated code reaches an instruction it cannot execute. A profile
+// that can make the address valid again - for instance because the code at that
+// guest address was replaced by an overlay - returns true and execution retries
+// there; returning false stops the runtime with the usual diagnostics.
+using RuntimeUnsupportedHook = bool (*)(Runtime &, AllegrexContext &, std::uint32_t pc, std::uint32_t instruction);
+void set_runtime_unsupported_hook(RuntimeUnsupportedHook hook) noexcept;
+
 using RuntimeHeartbeatHook = void (*)(std::uint64_t dispatch, std::uint32_t pc);
 void set_runtime_heartbeat_hook(RuntimeHeartbeatHook hook, std::uint64_t interval) noexcept;
 
@@ -378,11 +400,11 @@ void set_runtime_starvation_hook(RuntimeStarvationHook hook, std::uint64_t inter
 // `dispatch_pc` and `dispatch_thread_uid` identify the unit and PSP thread
 // that started the dispatch, even if an HLE call switched `ctx` to another
 // thread before the translated wrapper returned.
-using RuntimePreDispatchHook = void (*)(Runtime &, AllegrexContext &, std::uint32_t dispatch_pc,
-                                        std::int32_t dispatch_thread_uid);
+using RuntimePreDispatchHook = void (*)(
+    Runtime &, AllegrexContext &, std::uint32_t dispatch_pc, std::int32_t dispatch_thread_uid);
 void set_runtime_pre_dispatch_hook(RuntimePreDispatchHook hook) noexcept;
-using RuntimePostDispatchHook = void (*)(Runtime &, AllegrexContext &, std::uint32_t dispatch_pc,
-                                         std::int32_t dispatch_thread_uid);
+using RuntimePostDispatchHook = void (*)(
+    Runtime &, AllegrexContext &, std::uint32_t dispatch_pc, std::int32_t dispatch_thread_uid);
 void set_runtime_post_dispatch_hook(RuntimePostDispatchHook hook) noexcept;
 
 // Optional diagnostics around native cross-unit calls.  Unlike the outer
@@ -390,10 +412,10 @@ void set_runtime_post_dispatch_hook(RuntimePostDispatchHook hook) noexcept;
 // so a host profile can inspect a nested guest routine without disabling the
 // fast chaining path or changing guest timing.  `target_pc` is captured before
 // the callee runs and `native_depth` is the zero-based chained-call depth.
-using RuntimePreChainedCallHook = void (*)(Runtime &, AllegrexContext &, std::uint32_t target_pc,
-                                           std::uint32_t native_depth);
-using RuntimePostChainedCallHook = void (*)(Runtime &, AllegrexContext &, std::uint32_t target_pc,
-                                            std::uint32_t native_depth);
+using RuntimePreChainedCallHook = void (*)(
+    Runtime &, AllegrexContext &, std::uint32_t target_pc, std::uint32_t native_depth);
+using RuntimePostChainedCallHook = void (*)(
+    Runtime &, AllegrexContext &, std::uint32_t target_pc, std::uint32_t native_depth);
 void set_runtime_pre_chained_call_hook(RuntimePreChainedCallHook hook) noexcept;
 void set_runtime_post_chained_call_hook(RuntimePostChainedCallHook hook) noexcept;
 

@@ -8,4 +8,4 @@ A profile is selected at configure time:
 cmake -S . -B out/<profile> -DPSPRECOMP_PROFILE=<profile>
 ```
 
-The current repository includes `vcs`. See `docs/PROFILE_GUIDE.md` before adding another title.
+This repository currently includes no profiles. See `docs/PROFILE_GUIDE.md` before adding a title.

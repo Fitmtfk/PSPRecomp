@@ -10,13 +10,13 @@ profiles/<id>/
   README.md
   config/          Profile configuration and analysis inputs
   data/            Redistributable profile data generated from compatible sources
-  generated/       Checked-in AOT C++ corpus for the supported executable
+  generated/       AOT C++ corpus, generated locally from the user's executable; ignored by Git
   host/            HLE, bootstrap, renderer/audio/input integration and patches
   scripts/         Current build, run and benchmark entry points
   tests/           Profile-specific regression tests
   tools/           Profile-specific generation or conversion helpers
   third_party/     Dependencies and their license notices
-  progress/        Local development handoffs/history; ignored by Git
+  progress/        Local notes and scratch output; ignored by Git
 ```
 
 Do not put commercial executables, disc images, game assets, decrypted EBOOTs, captures made from copyrighted assets, or local analysis dumps in the repository.
@@ -32,8 +32,6 @@ Build the framework tools and run `psp_analyze` against the local executable. Ke
 ## 3. Generate AOT code
 
 Use the root `psp_recomp` when ordinary PSPRecomp lowering is sufficient. If a title needs verified, address-specific lowering, keep that code in a profile tool rather than hardcoding the address in `tools/codegen_main.cpp` or `src/runtime.cpp`.
-
-The VCS profile demonstrates this split with its own `vcs_recomp` target while the root `psp_recomp` remains game-neutral.
 
 ## 4. Implement the host profile
 
@@ -52,20 +50,20 @@ cmake -S . -B out/framework -DPSPRECOMP_PROFILE=""
 cmake --build out/framework
 ```
 
-## 6. Keep generated code reproducible
+## 6. Keep generated code reproducible, and out of the repository
 
-If generated AOT files are checked in, document:
+Recompiled code is a translation of the game's own executable, so it is derived from copyrighted material and must not be committed. Every user generates it from their own copy. Make that reproducible by documenting:
 
-- executable identity/hash expected by the profile;
-- stable function-map/config inputs;
-- exact profile generator command;
-- any deterministic post-generation optimization passes.
+- the executable identity and hash the profile expects;
+- stable function-map and configuration inputs;
+- the exact generator command;
+- any deterministic post-generation passes.
 
 Generated C++ may contain game addresses because it belongs to the profile. Reusable root code should not.
 
 ## 7. Keep progress material out of the public tree
 
-Use `profiles/<id>/progress` for handoffs, one-off benchmark notes and old stage reports. The root `.gitignore` excludes every profile's `progress` directory. Current build/run scripts should have stable names instead of accumulating stage-numbered copies.
+Use `profiles/<id>/progress` for local notes and one-off benchmark results. The root `.gitignore` excludes every profile's `progress` directory. Build and run scripts should have stable names.
 
 ## 8. License boundaries
 

@@ -4,7 +4,7 @@ PSPRecomp separates independently written framework/profile code from third-part
 
 ## Framework
 
-The reusable PSPRecomp runtime, decoder, analyzer and code generator in the repository root are distributed under the MIT License. Game-specific addresses and implementations are not accepted in the reusable core.
+The reusable PSPRecomp runtime, decoder, analyzer and code generator in the repository root are distributed under the MIT License. The optional shared PSP system host (`src/host/`) is likewise MIT, except the `adhoc` networking component, which is GNU GPL v3+ with the Classpath exception 2.0 and stays isolated in its own subdirectory. Game-specific addresses and implementations are not accepted in the reusable core or host.
 
 The project may use public hardware documentation, observable program behavior and other implementations as technical references. Reference material is used to understand behavior and architecture; source code from incompatible copyleft projects is not imported into the MIT framework.
 

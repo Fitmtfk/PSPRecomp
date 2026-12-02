@@ -7,15 +7,18 @@ The repository is split between a reusable framework and game-specific profiles.
 ## Repository layout
 
 ```text
-include/psprecomp/   Public runtime and Allegrex interfaces
+include/psprecomp/   Public runtime, Allegrex and shared-host interfaces
 src/                 ELF/PRX loading, decoder, memory, runtime and support code
+src/host/            Optional shared PSP system host (kernel, savedata, media)
 tools/               Generic analyzer, recompiler and reverse-engineering helpers
-tests/               Framework regression tests
+tests/               Framework and shared-host regression tests
 configs/             Generic examples and PSP NID data
 profiles/            Game-specific hosts, generated code, configuration and tests
 ```
 
 Game-specific addresses, HLE behavior, native fast paths, renderer integration and generated AOT code belong under a profile. The framework should remain usable without any profile selected.
+
+Between the framework and the profiles is an optional **shared PSP system host** (`src/host/`, built with `-DPSPRECOMP_BUILD_HOST=ON`): title-independent PSP system behavior — the kernel/scheduler, the save system, and the media stack — that several profiles compose instead of each re-implementing it. See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the three-layer split.
 
 ## Requirements
 

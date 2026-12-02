@@ -1,6 +1,7 @@
 # PSPRecomp architecture
 
-PSPRecomp has two layers: a reusable PSP execution framework and one or more title profiles.
+PSPRecomp has three layers: a reusable PSP execution framework, an optional
+shared PSP system host, and one or more title profiles.
 
 ## Framework
 
@@ -17,6 +18,34 @@ PSPRecomp has two layers: a reusable PSP execution framework and one or more tit
 - AOT hot-register and fast-memory support.
 
 The root tools provide executable analysis and generic C++ generation. Nothing in the framework is supposed to require a specific game address or game asset.
+
+## Shared PSP system host
+
+`psprecomp_host` (built with `-DPSPRECOMP_BUILD_HOST=ON`) sits between the
+framework and the profiles: title-independent PSP system behavior that more than
+one profile can compose, so a new title does not re-implement the kernel, save
+system, or media stack. It is an object library like `psprecomp_core`; the profile
+executable owns its objects.
+
+It currently provides:
+
+- the `Scheduler` contract (finish, finish64, runtime, call_guest) that HLE
+  modules depend on, plus a concrete `Kernel` implementation (threads,
+  semaphores, event flags, mutexes, callbacks, VTimers, deterministic virtual
+  clock, interrupts, VBlank);
+- `SystemConfig` and `HostInterface`: every layout region and tuning constant the
+  kernel used to hardcode, and the callbacks through which a profile injects its
+  own policy (text, mod file replacement, code-loaded overlay revalidation, frame
+  pacing);
+- `DialogLifecycle`, `HleRegistrar`, `log_once`, `utf8_path`;
+- the **savedata** module (PSP save format + crypto, tiny-AES-c) and the **media**
+  module (atrac + mpeg + jpeg, FFmpeg decoders).
+
+The split is deliberate: faithful PSP reproduction stays in the host; title
+policy goes to `HostInterface`/`SystemConfig`. **io** and **font** are deferred —
+their generic logic is woven through MHP3 engines and needs backend abstraction,
+best done regression-gated when a second title actually needs them. See
+`src/host/RISK_ASSESSMENT.md` for the risk register and migration sequence.
 
 ## Profiles
 

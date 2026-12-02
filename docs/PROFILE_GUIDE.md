@@ -37,7 +37,7 @@ Use the root `psp_recomp` when ordinary PSPRecomp lowering is sufficient. If a t
 
 Profile host code owns title-specific HLE behavior, bootstrap rules, display/audio/input integration and compatibility patches. Register guest replacements through `Runtime::register_function()` and PSP imports through `Runtime::register_hle()`.
 
-Title-independent HLE building blocks (scheduler contract, dialog life cycle, HLE registrar, savedata, media decoders) can instead be composed from the optional shared host layer: build with `-DPSPRECOMP_BUILD_HOST=ON` and link `psprecomp_host`. See `src/host/RISK_ASSESSMENT.md` for what has moved there and the migration plan.
+Title-independent PSP system behavior (the scheduler contract and its concrete kernel, dialog life cycle, HLE registrar, savedata, media decoders) can instead be composed from the optional shared host layer: build with `-DPSPRECOMP_BUILD_HOST=ON` and link `psprecomp_host`, install your `SystemConfig`/`HostInterface` and the kernel as the active scheduler. See `docs/ARCHITECTURE.md` for the layer split and `src/host/RISK_ASSESSMENT.md` for what has moved there and the migration plan.
 
 For heavily measured guest leaves, a profile may register a native implementation with `Runtime::register_native_fast_path()`. Generated profile code can enter it through `Runtime::invoke_native_fast_path()`. The native implementation stays in the profile; the reusable runtime contains no game address.
 

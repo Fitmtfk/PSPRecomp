@@ -141,6 +141,8 @@ else()
 endif()
 
 if(PSPRECOMP_BUILD_HOST)
+    # Detect/provision FFmpeg (music + movies) for the shared host.
+    include(cmake/FFmpeg.cmake)
     # Shared PSP system host layer: title-independent HLE building blocks that
     # profiles compose. An object library, like psprecomp_core, so the profile
     # executable owns its objects. Grows as modules migrate in (see
@@ -155,6 +157,11 @@ if(PSPRECOMP_BUILD_HOST)
         src/host/savedata/savedata_crypto.cpp
         src/host/savedata/savedata_store.cpp
         src/host/savedata/hle_savedata.cpp
+        src/host/media/atrac_decoder.cpp
+        src/host/media/avc_decoder.cpp
+        src/host/media/psmf_demuxer.cpp
+        src/host/media/hle_atrac.cpp
+        src/host/media/hle_mpeg.cpp
         src/host/third_party/tiny_aes/aes.c
     )
     # tiny-AES-c ships as C; compile it as C++ like the profile does.
@@ -175,6 +182,7 @@ if(PSPRECOMP_BUILD_HOST)
     else()
         target_compile_options(psprecomp_host PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
     endif()
+    psprecomp_host_use_ffmpeg(psprecomp_host)
 endif()
 
 add_executable(psp_analyze tools/analyzer_main.cpp)

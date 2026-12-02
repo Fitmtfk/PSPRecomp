@@ -2,7 +2,9 @@
 
 #include "psprecomp/allegrex_context.hpp"
 
+#include <array>
 #include <cstdint>
+#include <functional>
 
 namespace psprecomp {
 class Runtime;
@@ -19,6 +21,9 @@ class Runtime;
 // it via set_scheduler(). See src/host/RISK_ASSESSMENT.md.
 namespace psprecomp::host {
 
+// Runs after a guest function returns; receives the guest's $v0.
+using GuestCallReturn = std::function<void(AllegrexContext &, std::uint32_t)>;
+
 class Scheduler {
 public:
     virtual ~Scheduler() = default;
@@ -28,6 +33,12 @@ public:
     virtual void finish(AllegrexContext &ctx, std::uint32_t result) = 0;
     // 64-bit result: $v1 = high, $v0 = low.
     virtual void finish64(AllegrexContext &ctx, std::uint64_t result) = 0;
+    // The runtime this scheduler is installed into.
+    [[nodiscard]] virtual Runtime &runtime() = 0;
+    // Call a guest function with up to four arguments; on_return runs when it
+    // returns (before the scheduler boundary).
+    virtual void call_guest(AllegrexContext &ctx, std::uint32_t function,
+        const std::array<std::uint32_t, 4> &arguments, GuestCallReturn on_return) = 0;
 };
 
 // The active scheduler for the process. Null until a profile installs one.

@@ -3,6 +3,8 @@
 #include "psprecomp/common.hpp"
 
 #include <algorithm>
+#include <iostream>
+#include <unordered_set>
 
 namespace psprecomp::host {
 
@@ -28,6 +30,11 @@ void write_cstring(GuestMemory &memory, std::uint32_t address, std::string_view 
 void store64(GuestMemory &memory, std::uint32_t address, std::uint64_t value) {
     memory.store32(address, static_cast<std::uint32_t>(value));
     memory.store32(address + 4u, static_cast<std::uint32_t>(value >> 32u));
+}
+
+void log_once(const std::string &key, const std::string &message) {
+    static std::unordered_set<std::string> seen;
+    if (seen.insert(key).second) std::cerr << message << "\n";
 }
 
 HleRegistrar::HleRegistrar(Runtime &runtime) : runtime_(runtime) {

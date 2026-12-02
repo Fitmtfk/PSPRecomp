@@ -121,7 +121,7 @@ void finish(AllegrexContext &ctx, std::uint32_t result) {
 }
 
 bool trace_savedata() {
-    static const bool enabled = std::getenv("MHP3RD_TRACE_SAVEDATA") != nullptr;
+    static const bool enabled = std::getenv("PSPRECOMP_HOST_TRACE_SAVEDATA") != nullptr;
     return enabled;
 }
 

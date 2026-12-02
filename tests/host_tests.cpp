@@ -38,16 +38,28 @@ static void test_dialog_lifecycle() {
 
 class StubScheduler : public host::Scheduler {
 public:
+    explicit StubScheduler(psprecomp::Runtime &rt) : rt_(rt) {}
     void finish(psprecomp::AllegrexContext &ctx, std::uint32_t result) override { ctx.set_gpr(2u, result); }
     void finish64(psprecomp::AllegrexContext &ctx, std::uint64_t result) override {
         ctx.set_gpr(3u, static_cast<std::uint32_t>(result >> 32u));
         ctx.set_gpr(2u, static_cast<std::uint32_t>(result));
     }
+    [[nodiscard]] psprecomp::Runtime &runtime() override { return rt_; }
+    void call_guest(psprecomp::AllegrexContext &ctx, std::uint32_t function,
+        const std::array<std::uint32_t, 4> &arguments, host::GuestCallReturn on_return) override {
+        for (unsigned i = 0; i < 4u; ++i) ctx.set_gpr(4u + i, arguments[i]);
+        ctx.pc = function;
+        if (on_return) on_return(ctx, ctx.gpr[2]);
+    }
+
+private:
+    psprecomp::Runtime &rt_;
 };
 
 static void test_scheduler_accessor() {
     CHECK(host::scheduler() == nullptr, "no scheduler by default");
-    StubScheduler stub;
+    psprecomp::Runtime rt;
+    StubScheduler stub(rt);
     host::set_scheduler(&stub);
     CHECK(host::scheduler() == &stub, "set_scheduler installs");
     host::set_scheduler(nullptr);
@@ -76,7 +88,7 @@ static void test_hle_registrar(const std::filesystem::path &nids_csv) {
 static void test_savedata(const std::filesystem::path &nids_csv) {
     psprecomp::Runtime rt;
     rt.nids().load_csv(nids_csv);
-    StubScheduler stub;
+    StubScheduler stub(rt);
     host::set_scheduler(&stub);
 
     host::HleRegistrar hle(rt);
@@ -97,6 +109,25 @@ static void test_savedata(const std::filesystem::path &nids_csv) {
     host::set_scheduler(nullptr);
 }
 
+static void test_media(const std::filesystem::path &nids_csv) {
+    psprecomp::Runtime rt;
+    rt.nids().load_csv(nids_csv);
+    StubScheduler stub(rt);
+    host::set_scheduler(&stub);
+
+    host::HleRegistrar hle(rt);
+    host::register_atrac(hle);
+    host::register_mpeg(hle);
+    CHECK(hle.count() > 0u, "media registers at least one function");
+
+    // sceMpegRingbufferDestruct finishes with 0 in both the FFmpeg and skip paths.
+    psprecomp::AllegrexContext ctx;
+    rt.invoke_import("sceMpeg", 0x13407F13u, ctx);
+    CHECK(ctx.gpr[2] == 0u, "RingbufferDestruct -> 0");
+
+    host::set_scheduler(nullptr);
+}
+
 int main(int argc, char **argv) {
     test_dialog_lifecycle();
     test_scheduler_accessor();
@@ -104,6 +135,7 @@ int main(int argc, char **argv) {
     if (argc > 1) nids_csv = argv[1];
     test_hle_registrar(nids_csv);
     test_savedata(nids_csv);
+    test_media(nids_csv);
     if (failures) {
         std::cerr << failures << " check(s) failed\n";
         return 1;

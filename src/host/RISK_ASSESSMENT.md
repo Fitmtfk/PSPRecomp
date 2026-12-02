@@ -1,14 +1,17 @@
 # Shared PSP system host — risk assessment and migration plan
 
-Status: **foundations + first module in place**. `include/psprecomp/host/`
-holds `SystemConfig`, `HostInterface`, the minimal `Scheduler` contract,
-`DialogLifecycle`, `HleRegistrar`, and `utf8_path`. The **savedata** module
-(`src/host/savedata/`, with its tiny-AES-c dependency) has moved here. All of
-it is covered by `tests/host_tests.cpp` (green under MSVC, no profile, no
-FFmpeg): the dialog state machine, the scheduler accessor, HLE binding, and a
-live savedata GetStatus/ShutdownStart round-trip. Remaining game modules:
-kernel, media, io, font, utility dialogs, adhoc. This document is the working
-底稿 that de-risks the migration and defines the feedback loop.
+Status: **foundations + two modules in place**. `include/psprecomp/host/`
+holds `SystemConfig`, `HostInterface`, the `Scheduler` contract (finish,
+finish64, runtime, call_guest), `DialogLifecycle`, `HleRegistrar`,
+`log_once`, and `utf8_path`. The **savedata** module (`src/host/savedata/`,
+with tiny-AES-c) and the **media** module (`src/host/media/`: atrac + mpeg +
+jpeg, with the FFmpeg decoders and `cmake/FFmpeg.cmake`) have moved here. All
+of it is covered by `tests/host_tests.cpp` (green under MSVC, no profile, no
+FFmpeg): the dialog state machine, the scheduler accessor, HLE binding, a live
+savedata GetStatus/ShutdownStart round-trip, and a live mpeg
+RingbufferDestruct round-trip through the skip path. Remaining game modules:
+kernel, io, font, utility dialogs, adhoc. This document is the working 底稿
+that de-risks the migration and defines the feedback loop.
 
 ## 1. The safety criterion
 
@@ -100,9 +103,11 @@ migrate independently and be tested in isolation.
    `HleRegistrar` moved to the host; `tests/host_tests.cpp` green in isolation.
    This proves the layer works before any game code lands on it.
 3. **Modules against `Scheduler`** (one at a time, each gated by its own host
-   test plus the MHP3 suite): media (`atrac`/`mpeg`/`jpeg`), I/O + font,
-   savedata, then the small singletons (`sceCtrl`, `scePower`, `sceDisplay`,
-   `sceDmac`, `sceRtc`, `sceImpose`, `sceOpenPSID`, `sceUmdUser`). Mod + text +
+   test plus the MHP3 suite). **Savedata: done** (`src/host/savedata/`) and
+   **media: done** (`src/host/media/`, FFmpeg decoders + `cmake/FFmpeg.cmake`)
+   — both exercised by `tests/host_tests.cpp`. Next in this step: I/O + font,
+   then the small singletons (`sceCtrl`, `scePower`, `sceDisplay`, `sceDmac`,
+   `sceRtc`, `sceImpose`, `sceOpenPSID`, `sceUmdUser`). Mod + text +
    file-replace hooks become `HostInterface` callbacks as they go.
 4. **Kernel** (the big one): move to `src/host/kernel/` as a `Scheduler`
    implementation, namespace `psprecomp::host`, layout constants read from

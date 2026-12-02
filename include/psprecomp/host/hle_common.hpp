@@ -32,6 +32,9 @@ using HleFunction = std::function<void(Runtime &, AllegrexContext &)>;
 void write_cstring(GuestMemory &memory, std::uint32_t address, std::string_view text, std::size_t capacity);
 void store64(GuestMemory &memory, std::uint32_t address, std::uint64_t value);
 
+// Prints a message the first time `key` is seen (once per process).
+void log_once(const std::string &key, const std::string &message);
+
 // Registers HLE handlers by function name, resolving NIDs from the runtime's
 // NID registry, and remembers what was bound so the profile can stub the rest.
 class HleRegistrar {
@@ -53,5 +56,7 @@ private:
 // Module registration entry points, implemented by the migrated modules. The
 // profile calls these from its install_profile to compose the shared host.
 void register_savedata(HleRegistrar &, const std::filesystem::path &memory_stick);
+void register_atrac(HleRegistrar &);
+void register_mpeg(HleRegistrar &);
 
 } // namespace psprecomp::host

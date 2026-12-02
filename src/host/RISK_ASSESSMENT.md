@@ -162,3 +162,41 @@ title-independent:
 - Everything else in the host layer — MIT.
 - New ad-hoc networking code goes in `src/host/adhoc/`; code from there does not
   move into MIT files.
+
+## 8. Coverage gaps against the PPSSPP reference
+
+PPSSPP (`Core/HLE/`, ~100 modules registered by `RegisterAllModules()`) is the
+most complete PSP system emulation and our behavioral reference. Comparing what
+our ecosystem (shared host + the mhp3rd profile) implements against that list:
+
+**Covered** (title-independent reproduction, in the shared host or mhp3rd):
+core kernel/threading/semaphores/event flags/mutexes/callbacks/VTimers/interrupts/
+VBlank; `IoFileMgrForUser` (disc + memory stick via IsoImage); `sceLibFont`;
+audio (`sceAtrac3plus`, `sceMpeg`, `sceJpeg`, `sceAudio`/`sceSasCore`); GE/display
+(Vulkan); input (`sceCtrl`); utility dialogs (MsgDialog/OSK/Netconf);
+`sceUtilitySavedata`; `sceNetAdhoc*`; small singletons (`scePower`, `sceRtc`,
+`sceImpose`, `sceOpenPSID`); `LoadExec`/`ModuleMgr`/`Stdio`/`Utils` (within
+kernel/system).
+
+**Not implemented anywhere** — build only when a title actually needs them
+(reference PPSSPP's behavior + the PSP spec; write our own MIT code, never copy
+the GPL source):
+
+| Group | Modules |
+|---|---|
+| Internet / networking (beyond ad hoc) | `sceHttp`, `sceNet`, `sceNetInet`, `sceNetResolver`, `sceNetApctl`, `sceParseUri`, `sceParseHttp`, `sceWlanDrv` |
+| PlayStation Network & services | `sceNp` (+Commerce2/Service/Auth/Matching2), `sceNpDrm`, `scePauth`, `sceGameUpdate`, `sceDeflt` |
+| USB devices | `sceUsb` (+Gps/Cam/Acc/Mic) |
+| Crypto / random utils | `sceMd5`, `sceSha256`, `sceMt19937`, `sceAdler`, `sceSfmt19937`, `sceG729`, `sceAudiocodec` |
+| Extra media codecs | `sceMp4`, `sceAac`, `sceMp3`, `scePsmf` (+Player), `sceVideocodec`, `mp4msv` |
+| Misc system services | `sceHeap`, `sceVaudio`, `sceChnnlsv`, `sceResmgr`, `sceSircs`, `sceReg`, `sceChkreg`, `sceCcc`, `sceHprm`, `sceIdStorage` |
+| UMD (named module) | `sceUmdUser` — disc access already works through io/IsoImage; no explicit `sceUmd*` API |
+
+**Do we have anything PPSSPP lacks?** At the PSP-system-module level, essentially
+no — PPSSPP is a (near-)superset. The differences run the other way at two levels:
+(a) **title-specific integration** — mhp3rd's overlays, mod/DATA.BIN loading,
+translation, camera/lock-on/HUD, movie skip and auto-answer policies are game
+behavior PPSSPP does not carry built-in (it would need its own per-game
+replacement-table entry); and (b) **execution technology** — the static AOT
+recompiler itself is something PPSSPP (interpreter/JIT) does not have. Both are
+differentiators, not missing system calls.

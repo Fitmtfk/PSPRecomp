@@ -140,11 +140,21 @@ else()
 endif()
 
 if(PSPRECOMP_BUILD_HOST)
-    # Header-only for now; add src/host/*.cpp to an OBJECT library as modules
-    # migrate (see src/host/RISK_ASSESSMENT.md).
-    add_library(psprecomp_host INTERFACE)
-    target_include_directories(psprecomp_host INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
-    target_compile_features(psprecomp_host INTERFACE cxx_std_20)
+    # Shared PSP system host layer: title-independent HLE building blocks that
+    # profiles compose. An object library, like psprecomp_core, so the profile
+    # executable owns its objects. Grows as modules migrate in (see
+    # src/host/RISK_ASSESSMENT.md).
+    add_library(psprecomp_host OBJECT
+        src/host/scheduler.cpp
+        src/host/hle_common.cpp
+    )
+    target_include_directories(psprecomp_host PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+    target_link_libraries(psprecomp_host PRIVATE psprecomp_core)
+    if(MSVC)
+        target_compile_options(psprecomp_host PRIVATE /W4 /permissive- /EHsc)
+    else()
+        target_compile_options(psprecomp_host PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
+    endif()
 endif()
 
 add_executable(psp_analyze tools/analyzer_main.cpp)
@@ -226,4 +236,14 @@ if(PSPRECOMP_BUILD_TESTS)
     target_link_libraries(psprecomp_function_registration_tests PRIVATE psprecomp_core)
     add_test(NAME psprecomp_function_registration_tests COMMAND psprecomp_function_registration_tests)
     add_dependencies(psprecomp_test_binaries psprecomp_function_registration_tests)
+endif()
+
+# Host-layer tests run only when the shared host is built: they prove the third
+# layer works in isolation (no profile, no FFmpeg) before modules migrate onto it.
+if(PSPRECOMP_BUILD_TESTS AND PSPRECOMP_BUILD_HOST)
+    add_executable(psprecomp_host_tests tests/host_tests.cpp)
+    target_link_libraries(psprecomp_host_tests PRIVATE psprecomp_host psprecomp_core)
+    add_test(NAME psprecomp_host_tests COMMAND psprecomp_host_tests
+        "${CMAKE_CURRENT_SOURCE_DIR}/configs/nids.csv")
+    add_dependencies(psprecomp_test_binaries psprecomp_host_tests)
 endif()

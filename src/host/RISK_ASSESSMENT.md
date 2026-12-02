@@ -1,8 +1,12 @@
 # Shared PSP system host — risk assessment and migration plan
 
-Status: **skeleton**. `include/psprecomp/host/` holds `SystemConfig` and
-`HostInterface`; no HLE implementation has moved here yet. This document is
-the working底稿 that de-risks the migration and defines the feedback loop.
+Status: **foundations in place**. `include/psprecomp/host/` holds
+`SystemConfig`, `HostInterface`, the minimal `Scheduler` contract,
+`DialogLifecycle`, and `HleRegistrar`. These are the building blocks every HLE
+module depends on; they have moved here and are covered by
+`tests/host_tests.cpp` (green under MSVC, no profile, no FFmpeg). No game
+module (kernel/media/io/font/savedata) has moved yet. This document is the
+working底稿 that de-risks the migration and defines the feedback loop.
 
 ## 1. The safety criterion
 
@@ -68,27 +72,44 @@ MHP3 policy / native integration (→ `HostInterface` or stays in profile):
 
 ## 4. Dependency insight → migration order
 
-Every HLE function ends in `kernel().finish(ctx, result)`. The scheduler is
-the hub: you cannot move an HLE module cleanly until the thing it calls back
-into is also in the host layer. Therefore the kernel migrates **first**, and
-with it the `ThreadManForUser` module that drives it. Media/I/O/font/etc.
-follow, because they then only need `scheduler.finish()`.
+Every HLE function ends in `kernel().finish(ctx, result)`, so the scheduler is
+the hub. Two findings reshape the order:
+
+- **The kernel is not cleanly separable.** Its in-directory auxiliaries
+  (`fast_forward`, `fast_loading`, `load_trace`) pull in `adhoc`, `ui`,
+  `settings`, and `hle_common`. Ripping the whole kernel out drags those host
+  integrations with it — exactly the R2 risk made concrete.
+- **Even "clean" modules have a dependency closure.** `savedata` only calls
+  `kernel().finish`, but its translation units also need `HleRegistrar`,
+  `DialogLifecycle`, and platform path helpers.
+
+So instead of migrating the entangled kernel first, we **decouple at the
+`Scheduler` contract**: modules depend only on `Scheduler::finish/finish64`
+(and `DialogLifecycle`/`HleRegistrar`, already in the host), never on the rest
+of the kernel. The full kernel becomes *one* `Scheduler` implementation, moved
+on its own terms with its MHP3 integrations abstracted. This lets each module
+migrate independently and be tested in isolation.
 
 ## 5. Migration sequence (each step regression-gated)
 
 1. **Skeleton** (done): dirs, `SystemConfig`, `HostInterface`, CMake option.
    Empty-profile framework build unaffected.
-2. **Kernel + ThreadManForUser**: move to `src/host/kernel/`, namespace
-   `psprecomp::host`, layout constants read from `SystemConfig`. Gate: MHP3
-   `kernel_hle_tests` + boot green.
-3. **Media** (`atrac`/`mpeg`/`jpeg` + decoders): move to `src/host/media/`.
-   Gate: MHP3 `media_hle_tests` green.
-4. **I/O + font**: move to `src/host/io/`, `src/host/font/`; mod + text hooks
-   become `HostInterface` callbacks. Gate: MHP3 path/text tests green.
-5. **Savedata**: move to `src/host/savedata/`. Gate: MHP3 savedata tests green.
-6. **Ad hoc** (GPL): move to `src/host/adhoc/` with license + boundary doc.
+2. **Foundations** (done): `Scheduler` contract, `DialogLifecycle`,
+   `HleRegistrar` moved to the host; `tests/host_tests.cpp` green in isolation.
+   This proves the layer works before any game code lands on it.
+3. **Modules against `Scheduler`** (one at a time, each gated by its own host
+   test plus the MHP3 suite): media (`atrac`/`mpeg`/`jpeg`), I/O + font,
+   savedata, then the small singletons (`sceCtrl`, `scePower`, `sceDisplay`,
+   `sceDmac`, `sceRtc`, `sceImpose`, `sceOpenPSID`, `sceUmdUser`). Mod + text +
+   file-replace hooks become `HostInterface` callbacks as they go.
+4. **Kernel** (the big one): move to `src/host/kernel/` as a `Scheduler`
+   implementation, namespace `psprecomp::host`, layout constants read from
+   `SystemConfig`, and its MHP3 integrations (fast forward/loading, settings,
+   perf, ui, adhoc) abstracted behind `HostInterface` or left as clearly marked
+   extension points. Gate: MHP3 `kernel_hle_tests` + boot green.
+5. **Ad hoc** (GPL): move to `src/host/adhoc/` with license + boundary doc.
    Gate: MHP3 adhoc tests green.
-7. **Slim the MHP3 profile** to corpus + `HostInterface` impl + GE/overlay/boot.
+6. **Slim the MHP3 profile** to corpus + `HostInterface` impl + GE/overlay/boot.
    Full MHP3 test suite + boot must pass — this is the proof the composition is
    correct and becomes the starter template for the next title.
 

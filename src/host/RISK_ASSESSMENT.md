@@ -1,17 +1,25 @@
 # Shared PSP system host — risk assessment and migration plan
 
-Status: **foundations + two modules in place**. `include/psprecomp/host/`
-holds `SystemConfig`, `HostInterface`, the `Scheduler` contract (finish,
-finish64, runtime, call_guest), `DialogLifecycle`, `HleRegistrar`,
-`log_once`, and `utf8_path`. The **savedata** module (`src/host/savedata/`,
-with tiny-AES-c) and the **media** module (`src/host/media/`: atrac + mpeg +
-jpeg, with the FFmpeg decoders and `cmake/FFmpeg.cmake`) have moved here. All
-of it is covered by `tests/host_tests.cpp` (green under MSVC, no profile, no
-FFmpeg): the dialog state machine, the scheduler accessor, HLE binding, a live
-savedata GetStatus/ShutdownStart round-trip, and a live mpeg
-RingbufferDestruct round-trip through the skip path. Remaining game modules:
-kernel, io, font, utility dialogs, adhoc. This document is the working 底稿
-that de-risks the migration and defines the feedback loop.
+Status: **current deliverable complete**. `include/psprecomp/host/` holds
+`SystemConfig`, `HostInterface`, the `Scheduler` contract (finish, finish64,
+runtime, call_guest), `DialogLifecycle`, `HleRegistrar`, `log_once`, and
+`utf8_path`. The **savedata** module (`src/host/savedata/`, with tiny-AES-c)
+and the **media** module (`src/host/media/`: atrac + mpeg + jpeg, with the
+FFmpeg decoders and `cmake/FFmpeg.cmake`) have moved here. All of it is covered
+by `tests/host_tests.cpp` (green under MSVC, no profile, no FFmpeg): the dialog
+state machine, the scheduler accessor, HLE binding, a live savedata
+GetStatus/ShutdownStart round-trip, and a live mpeg RingbufferDestruct
+round-trip through the skip path.
+
+**Scope decision**: **io** and **font** are *deliberately deferred*, not
+pending. Their generic logic is woven through MHP3 engines (io: the IsoImage
+disc backend + mods/DATA.BIN + fast_loading + translation; font: the game_font
+rasterizer + its constants/types). Extracting them needs real engine
+abstraction (backend → interface, policy → `HostInterface`), which is best done
+regression-gated against MHP3 when a new title actually needs them. Remaining
+to migrate when that happens: kernel, utility dialogs, adhoc, then slim the
+profile. This document is the working 底稿 that de-risks the migration and
+defines the feedback loop.
 
 ## 1. The safety criterion
 
@@ -106,10 +114,12 @@ tested in isolation.
 3. **Modules against `Scheduler`** (one at a time, each gated by its own host
    test plus the MHP3 suite). **Savedata: done** (`src/host/savedata/`) and
    **media: done** (`src/host/media/`, FFmpeg decoders + `cmake/FFmpeg.cmake`)
-   — both exercised by `tests/host_tests.cpp`. Next in this step: I/O + font,
-   then the small singletons (`sceCtrl`, `scePower`, `sceDisplay`, `sceDmac`,
-   `sceRtc`, `sceImpose`, `sceOpenPSID`, `sceUmdUser`). Mod + text +
-   file-replace hooks become `HostInterface` callbacks as they go.
+   — both exercised by `tests/host_tests.cpp`. **I/O and font: deferred** —
+   their generic logic is woven through MHP3 engines (io: IsoImage disc backend
+   + mods/DATA.BIN + fast_loading + translation; font: game_font rasterizer), so
+   they need engine abstraction best done regression-gated when a new title needs
+   them. The small singletons (`sceCtrl`, `scePower`, `sceDisplay`, `sceDmac`,
+   `sceRtc`, `sceImpose`, `sceOpenPSID`, `sceUmdUser`) follow the same pattern.
 4. **Kernel** (the big one): move to `src/host/kernel/` as a `Scheduler`
    implementation, namespace `psprecomp::host`, layout constants read from
    `SystemConfig`, and its MHP3 integrations (fast forward/loading, settings,

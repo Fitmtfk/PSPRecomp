@@ -16,6 +16,7 @@ struct SystemConfig {
     std::uint32_t idle_stub{};
     std::uint32_t guest_call_return_stub{};
     std::uint32_t boot_argument_address{};
+    std::uint32_t vtimer_clock_scratch{};
     std::uint32_t interrupt_stack_top{};
     std::uint32_t volatile_memory_base{};
 

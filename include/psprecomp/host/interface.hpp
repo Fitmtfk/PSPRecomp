@@ -2,6 +2,7 @@
 
 #include "psprecomp/host/config.hpp"
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <string_view>
@@ -51,6 +52,26 @@ struct HostInterface {
     void (*code_loaded)(Runtime &){nullptr};
     // Replace/serve a disc file (mod loading). Return true when handled.
     bool (*file_replace)(std::string_view path, GuestRead read_guest){nullptr};
+
+    // Frame pacing (was kernel/fast_forward.hpp + fast_loading.hpp + settings).
+    // The profile returns whether emulated time should be held to real time at
+    // all (false when headless or the unthrottled setting is on). Null → true.
+    bool (*pacing_enabled)(){nullptr};
+    // How many times faster than real time emulated time may run now: the max
+    // of its fast-loading and fast-forward speeds, 1.0 for real time. Null → 1.0.
+    double (*emulated_time_speed)(){nullptr};
+    // Called each emulation tick so the profile can re-evaluate its pacing state
+    // (was fast_loading::update). Null → no-op.
+    void (*frame_pacing_tick)(){nullptr};
+    // Record real time spent sleeping to hold emulated time to real time (was
+    // perf::add_pacing_time). Null → no-op.
+    void (*note_pacing_sleep)(std::chrono::nanoseconds){nullptr};
 };
+
+// The active host interface for the process (its SystemConfig + callbacks).
+// Null until a profile installs one; the host must check before calling any
+// member. See src/host/RISK_ASSESSMENT.md.
+[[nodiscard]] const HostInterface *host_interface() noexcept;
+void set_host_interface(const HostInterface *) noexcept;
 
 } // namespace psprecomp::host

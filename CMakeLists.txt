@@ -149,6 +149,9 @@ if(PSPRECOMP_BUILD_HOST)
     # src/host/RISK_ASSESSMENT.md).
     add_library(psprecomp_host OBJECT
         src/host/scheduler.cpp
+        src/host/interface.cpp
+        src/host/kernel/kernel.cpp
+        src/host/kernel/load_trace.cpp
         src/host/hle_common.cpp
         src/host/utf8_path.cpp
         src/host/savedata/aes128.cpp
@@ -270,6 +273,7 @@ endif()
 # layer works in isolation (no profile, no FFmpeg) before modules migrate onto it.
 if(PSPRECOMP_BUILD_TESTS AND PSPRECOMP_BUILD_HOST)
     add_executable(psprecomp_host_tests tests/host_tests.cpp)
+    target_include_directories(psprecomp_host_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/host/kernel)
     target_link_libraries(psprecomp_host_tests PRIVATE psprecomp_host psprecomp_core)
     add_test(NAME psprecomp_host_tests COMMAND psprecomp_host_tests
         "${CMAKE_CURRENT_SOURCE_DIR}/configs/nids.csv")

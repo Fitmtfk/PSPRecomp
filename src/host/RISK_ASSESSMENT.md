@@ -16,10 +16,15 @@ pending. Their generic logic is woven through MHP3 engines (io: the IsoImage
 disc backend + mods/DATA.BIN + fast_loading + translation; font: the game_font
 rasterizer + its constants/types). Extracting them needs real engine
 abstraction (backend → interface, policy → `HostInterface`), which is best done
-regression-gated against MHP3 when a new title actually needs them. Remaining
-to migrate when that happens: kernel, utility dialogs, adhoc, then slim the
-profile. This document is the working 底稿 that de-risks the migration and
-defines the feedback loop.
+regression-gated against MHP3 when a new title actually needs them. The
+**kernel core** (`src/host/kernel/`: `Kernel` + `load_trace`) has moved here as
+a `Scheduler` implementation — layout constants read from `SystemConfig`, and
+its MHP3 integrations (fast forward/loading, unthrottled setting, pacing perf)
+abstracted behind `HostInterface` callbacks. What remains in the profile are the
+gameplay auxiliaries those callbacks drive (`fast_forward`, `fast_loading`,
+`settings`, `perf`) plus `ThreadManForUser`. Remaining to migrate: utility
+dialogs, adhoc, then slim the profile. This document is the working 底稿 that
+de-risks the migration and defines the feedback loop.
 
 ## 1. The safety criterion
 
@@ -124,7 +129,14 @@ tested in isolation.
    implementation, namespace `psprecomp::host`, layout constants read from
    `SystemConfig`, and its MHP3 integrations (fast forward/loading, settings,
    perf, ui, adhoc) abstracted behind `HostInterface` or left as clearly marked
-   extension points. Gate: MHP3 `kernel_hle_tests` + boot green.
+   extension points. **Host side done**: `Kernel` + `load_trace` live in
+   `src/host/kernel/`, all layout addresses (incl. VTimer scratch) come from
+   `SystemConfig`, and pacing (enabled/speed/tick/perf) are `HostInterface`
+   callbacks; `tests/host_tests.cpp` proves `Kernel` satisfies the `Scheduler`
+   contract and installs into a bare runtime. **Pending**: rewire the mhp3rd
+   profile to use the shared kernel and provide the pacing callbacks (its
+   `fast_forward`/`fast_loading`/`settings`/`perf`), then gate on MHP3
+   `kernel_hle_tests` + boot green.
 5. **Ad hoc** (GPL): move to `src/host/adhoc/` with license + boundary doc.
    Gate: MHP3 adhoc tests green.
 6. **Slim the MHP3 profile** to corpus + `HostInterface` impl + GE/overlay/boot.

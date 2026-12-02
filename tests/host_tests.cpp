@@ -7,9 +7,12 @@
 #include "psprecomp/host/scheduler.hpp"
 #include "psprecomp/host/utility_dialog.hpp"
 
+#include "kernel.hpp" // concrete scheduler (src/host/kernel), via test include dir
+
 #include <cstdint>
 #include <filesystem>
 #include <iostream>
+#include <type_traits>
 
 namespace host = psprecomp::host;
 
@@ -64,6 +67,50 @@ static void test_scheduler_accessor() {
     CHECK(host::scheduler() == &stub, "set_scheduler installs");
     host::set_scheduler(nullptr);
     CHECK(host::scheduler() == nullptr, "reset to null");
+}
+
+namespace {
+bool g_pace_called = false;
+bool test_pacing_enabled() {
+    g_pace_called = true;
+    return true;
+}
+double test_emulated_time_speed() { return 2.0; }
+} // namespace
+
+static void test_kernel_scheduler() {
+    // The migrated kernel must satisfy the minimal Scheduler contract that
+    // shared-host HLE modules depend on.
+    static_assert(std::is_base_of_v<host::Scheduler, host::Kernel>, "Kernel implements Scheduler");
+
+    host::HostInterface iface;
+    iface.config.thread_exit_stub = 0x08800000u;
+    iface.config.interrupt_return_stub = 0x08800004u;
+    iface.config.idle_stub = 0x08800008u;
+    iface.config.guest_call_return_stub = 0x0880000Cu;
+    iface.config.boot_argument_address = 0x08100000u;
+    iface.config.vtimer_clock_scratch = 0x08180000u;
+    iface.config.interrupt_stack_top = 0x08200000u;
+    iface.config.volatile_memory_base = 0x08400000u;
+    iface.pacing_enabled = &test_pacing_enabled;
+    iface.emulated_time_speed = &test_emulated_time_speed;
+    host::set_host_interface(&iface);
+    CHECK(host::host_interface() == &iface, "host_interface installs");
+
+    psprecomp::Runtime rt;
+    host::Kernel &k = host::kernel();
+    k.install(rt, 0x70000000u, 0x08400000u);
+    CHECK(&k.runtime() == &rt, "kernel runtime matches");
+    host::set_scheduler(&k);
+    CHECK(host::scheduler() == &k, "kernel installed as scheduler");
+
+    // The frame pacing callbacks are reachable through the interface.
+    CHECK(iface.pacing_enabled(), "pacing_enabled callback runs");
+    CHECK(g_pace_called, "pacing_enabled function invoked");
+    CHECK(iface.emulated_time_speed() == 2.0, "emulated_time_speed callback runs");
+
+    host::set_scheduler(nullptr);
+    host::set_host_interface(nullptr);
 }
 
 static void test_hle_registrar(const std::filesystem::path &nids_csv) {
@@ -131,6 +178,7 @@ static void test_media(const std::filesystem::path &nids_csv) {
 int main(int argc, char **argv) {
     test_dialog_lifecycle();
     test_scheduler_accessor();
+    test_kernel_scheduler();
     std::filesystem::path nids_csv = "configs/nids.csv";
     if (argc > 1) nids_csv = argv[1];
     test_hle_registrar(nids_csv);

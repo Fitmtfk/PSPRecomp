@@ -47,8 +47,9 @@ set_property(GLOBAL APPEND PROPERTY JOB_POOLS psprecomp_generated=${PSPRECOMP_GE
 option(PSPRECOMP_BUILD_TESTS "Build reusable PSPRecomp tests" ON)
 option(PSPRECOMP_BUILD_PROFILE_TESTS "Build tests supplied by the selected profile" ON)
 # Shared PSP system host: title-independent HLE implementations that profiles
-# compose. Header-only for now; becomes an object library as code moves in.
-# Off by default so an empty-profile build stays a pure framework.
+# compose. An object library (like psprecomp_core); grows as modules migrate in
+# (see src/host/RISK_ASSESSMENT.md). Off by default so an empty-profile build
+# stays a pure framework.
 option(PSPRECOMP_BUILD_HOST "Build the shared PSP system host layer" OFF)
 set(PSPRECOMP_PROFILE "" CACHE STRING "Profile to build from profiles/<name>; empty builds only the framework")
 
@@ -161,6 +162,13 @@ if(PSPRECOMP_BUILD_HOST)
     target_include_directories(psprecomp_host PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/include
         ${CMAKE_CURRENT_SOURCE_DIR}/src/host/third_party)
+    target_compile_definitions(psprecomp_host PRIVATE
+        $<$<CXX_COMPILER_ID:MSVC>:_CRT_SECURE_NO_WARNINGS>)
+    # Host sources are UTF-8 (tiny-AES-c's comments included); keep them so under
+    # MSVC, which otherwise reads sources in the system ANSI code page.
+    if(MSVC)
+        target_compile_options(psprecomp_host PRIVATE /utf-8)
+    endif()
     target_link_libraries(psprecomp_host PRIVATE psprecomp_core)
     if(MSVC)
         target_compile_options(psprecomp_host PRIVATE /W4 /permissive- /EHsc)

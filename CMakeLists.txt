@@ -46,6 +46,10 @@ set_property(GLOBAL APPEND PROPERTY JOB_POOLS psprecomp_generated=${PSPRECOMP_GE
 
 option(PSPRECOMP_BUILD_TESTS "Build reusable PSPRecomp tests" ON)
 option(PSPRECOMP_BUILD_PROFILE_TESTS "Build tests supplied by the selected profile" ON)
+# Shared PSP system host: title-independent HLE implementations that profiles
+# compose. Header-only for now; becomes an object library as code moves in.
+# Off by default so an empty-profile build stays a pure framework.
+option(PSPRECOMP_BUILD_HOST "Build the shared PSP system host layer" OFF)
 set(PSPRECOMP_PROFILE "" CACHE STRING "Profile to build from profiles/<name>; empty builds only the framework")
 
 set(PSPRECOMP_GENERATED_OPT_LEVEL "2" CACHE STRING
@@ -133,6 +137,14 @@ if(MSVC)
         $<$<CONFIG:Release>:/Ob3> $<$<CONFIG:RelWithDebInfo>:/Ob3>)
 else()
     target_compile_options(psprecomp_core PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
+endif()
+
+if(PSPRECOMP_BUILD_HOST)
+    # Header-only for now; add src/host/*.cpp to an OBJECT library as modules
+    # migrate (see src/host/RISK_ASSESSMENT.md).
+    add_library(psprecomp_host INTERFACE)
+    target_include_directories(psprecomp_host INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+    target_compile_features(psprecomp_host INTERFACE cxx_std_20)
 endif()
 
 add_executable(psp_analyze tools/analyzer_main.cpp)

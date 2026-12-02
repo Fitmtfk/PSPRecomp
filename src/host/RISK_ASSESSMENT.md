@@ -167,7 +167,11 @@ title-independent:
 
 PPSSPP (`Core/HLE/`, ~100 modules registered by `RegisterAllModules()`) is the
 most complete PSP system emulation and our behavioral reference. Comparing what
-our ecosystem (shared host + the mhp3rd profile) implements against that list:
+our ecosystem (shared host + the mhp3rd profile) implements against that list.
+Note the scope: this is **ecosystem-level coverage** — an item may be covered in
+mhp3rd yet not yet migrated to the reusable shared host (true of io, font,
+utility dialogs, and adhoc). That is a different question from the gaps below,
+which are absent from **both**.
 
 **Covered** (title-independent reproduction, in the shared host or mhp3rd):
 core kernel/threading/semaphores/event flags/mutexes/callbacks/VTimers/interrupts/

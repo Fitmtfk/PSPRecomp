@@ -89,11 +89,12 @@ the hub. Two findings reshape the order:
   `DialogLifecycle`, and platform path helpers.
 
 So instead of migrating the entangled kernel first, we **decouple at the
-`Scheduler` contract**: modules depend only on `Scheduler::finish/finish64`
-(and `DialogLifecycle`/`HleRegistrar`, already in the host), never on the rest
-of the kernel. The full kernel becomes *one* `Scheduler` implementation, moved
-on its own terms with its MHP3 integrations abstracted. This lets each module
-migrate independently and be tested in isolation.
+`Scheduler` contract**: modules depend only on the `Scheduler` surface
+(finish, finish64, runtime, call_guest) plus `DialogLifecycle`/`HleRegistrar`
+(already in the host), never on the rest of the kernel. The full kernel becomes
+*one* `Scheduler` implementation, moved on its own terms with its MHP3
+integrations abstracted. This lets each module migrate independently and be
+tested in isolation.
 
 ## 5. Migration sequence (each step regression-gated)
 

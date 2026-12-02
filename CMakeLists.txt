@@ -147,8 +147,20 @@ if(PSPRECOMP_BUILD_HOST)
     add_library(psprecomp_host OBJECT
         src/host/scheduler.cpp
         src/host/hle_common.cpp
+        src/host/utf8_path.cpp
+        src/host/savedata/aes128.cpp
+        src/host/savedata/param_sfo.cpp
+        src/host/savedata/save_transfer.cpp
+        src/host/savedata/savedata_crypto.cpp
+        src/host/savedata/savedata_store.cpp
+        src/host/savedata/hle_savedata.cpp
+        src/host/third_party/tiny_aes/aes.c
     )
-    target_include_directories(psprecomp_host PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+    # tiny-AES-c ships as C; compile it as C++ like the profile does.
+    set_source_files_properties(src/host/third_party/tiny_aes/aes.c PROPERTIES LANGUAGE CXX)
+    target_include_directories(psprecomp_host PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/host/third_party)
     target_link_libraries(psprecomp_host PRIVATE psprecomp_core)
     if(MSVC)
         target_compile_options(psprecomp_host PRIVATE /W4 /permissive- /EHsc)

@@ -22,6 +22,8 @@ cmake-build-*/
 # and save data are the user's own dumped media, not part of this source tree.
 PSP_DATA/
 SAVEDATA/
+# ...but not the shared-host savedata *source*, which is checked in.
+!src/host/savedata/
 *.ELF
 *.elf
 *.iso

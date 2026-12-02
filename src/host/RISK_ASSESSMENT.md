@@ -1,12 +1,14 @@
 # Shared PSP system host — risk assessment and migration plan
 
-Status: **foundations in place**. `include/psprecomp/host/` holds
-`SystemConfig`, `HostInterface`, the minimal `Scheduler` contract,
-`DialogLifecycle`, and `HleRegistrar`. These are the building blocks every HLE
-module depends on; they have moved here and are covered by
-`tests/host_tests.cpp` (green under MSVC, no profile, no FFmpeg). No game
-module (kernel/media/io/font/savedata) has moved yet. This document is the
-working底稿 that de-risks the migration and defines the feedback loop.
+Status: **foundations + first module in place**. `include/psprecomp/host/`
+holds `SystemConfig`, `HostInterface`, the minimal `Scheduler` contract,
+`DialogLifecycle`, `HleRegistrar`, and `utf8_path`. The **savedata** module
+(`src/host/savedata/`, with its tiny-AES-c dependency) has moved here. All of
+it is covered by `tests/host_tests.cpp` (green under MSVC, no profile, no
+FFmpeg): the dialog state machine, the scheduler accessor, HLE binding, and a
+live savedata GetStatus/ShutdownStart round-trip. Remaining game modules:
+kernel, media, io, font, utility dialogs, adhoc. This document is the working
+底稿 that de-risks the migration and defines the feedback loop.
 
 ## 1. The safety criterion
 

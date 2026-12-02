@@ -73,12 +73,37 @@ static void test_hle_registrar(const std::filesystem::path &nids_csv) {
     CHECK(threw, "add of unknown name throws");
 }
 
+static void test_savedata(const std::filesystem::path &nids_csv) {
+    psprecomp::Runtime rt;
+    rt.nids().load_csv(nids_csv);
+    StubScheduler stub;
+    host::set_scheduler(&stub);
+
+    host::HleRegistrar hle(rt);
+    const std::filesystem::path stick = std::filesystem::temp_directory_path() / "psp_host_test_stick";
+    host::register_savedata(hle, stick);
+    CHECK(hle.count() == 4u, "savedata binds four functions");
+
+    // GetStatus on a fresh (inactive) dialog reports NONE (0).
+    psprecomp::AllegrexContext ctx;
+    rt.invoke_import("sceUtility", 0x8874DBE0u, ctx);
+    CHECK(ctx.gpr[2] == 0u, "GetStatus inactive -> 0");
+
+    // ShutdownStart while inactive fails with kErrorUtilityInvalidStatus.
+    ctx = psprecomp::AllegrexContext{};
+    rt.invoke_import("sceUtility", 0x9790B33Cu, ctx);
+    CHECK(ctx.gpr[2] == 0x80110001u, "ShutdownStart inactive -> invalid status");
+
+    host::set_scheduler(nullptr);
+}
+
 int main(int argc, char **argv) {
     test_dialog_lifecycle();
     test_scheduler_accessor();
     std::filesystem::path nids_csv = "configs/nids.csv";
     if (argc > 1) nids_csv = argv[1];
     test_hle_registrar(nids_csv);
+    test_savedata(nids_csv);
     if (failures) {
         std::cerr << failures << " check(s) failed\n";
         return 1;

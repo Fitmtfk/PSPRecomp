@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <map>
 #include <set>
@@ -48,5 +49,9 @@ private:
     std::map<std::pair<std::string, std::string>, std::uint32_t> nids_by_name_;
     std::set<std::pair<std::string, std::uint32_t>> bound_;
 };
+
+// Module registration entry points, implemented by the migrated modules. The
+// profile calls these from its install_profile to compose the shared host.
+void register_savedata(HleRegistrar &, const std::filesystem::path &memory_stick);
 
 } // namespace psprecomp::host

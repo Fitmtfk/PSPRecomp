@@ -37,7 +37,29 @@ Use the root `psp_recomp` when ordinary PSPRecomp lowering is sufficient. If a t
 
 Profile host code owns title-specific HLE behavior, bootstrap rules, display/audio/input integration and compatibility patches. Register guest replacements through `Runtime::register_function()` and PSP imports through `Runtime::register_hle()`.
 
-Title-independent PSP system behavior (the scheduler contract and its concrete kernel, dialog life cycle, HLE registrar, savedata, media decoders) can instead be composed from the optional shared host layer: build with `-DPSPRECOMP_BUILD_HOST=ON` and link `psprecomp_host`, install your `SystemConfig`/`HostInterface` and the kernel as the active scheduler. See `docs/ARCHITECTURE.md` for the layer split and `src/host/RISK_ASSESSMENT.md` for what has moved there and the migration plan.
+Title-independent PSP system behavior (the scheduler contract and its concrete kernel, dialog life cycle, HLE registrar, savedata, media decoders) can instead be composed from the optional shared host layer: build with `-DPSPRECOMP_BUILD_HOST=ON` and link `psprecomp_host`. In the profile bootstrap, fill a `SystemConfig` (your layout regions and tuning), set the policy callbacks on a `HostInterface`, install both, then hand the shared kernel to the runtime as the active scheduler:
+
+```cpp
+#include "psprecomp/host/interface.hpp"
+#include "kernel.hpp" // shared-host kernel (src/host/kernel)
+
+namespace host = psprecomp::host;
+
+void install_shared_host(psprecomp::Runtime &rt, std::uint32_t gp, std::uint32_t image_end) {
+    host::HostInterface iface;
+    iface.config = my_system_config;          // layout regions, SAS/EDRAM tuning, boot path
+    iface.pacing_enabled      = &my_pacing_enabled;      // headless / unthrottled
+    iface.emulated_time_speed = &my_emulated_time_speed; // fast-loading + fast-forward factor
+    iface.frame_pacing_tick   = &my_frame_pacing_tick;   // re-evaluate pacing each vblank
+    iface.note_pacing_sleep   = &my_note_pacing_sleep;   // perf accounting
+    // plus text policy, file_replace, code_loaded, ge_enqueue as the title needs
+    host::set_host_interface(&iface);
+    host::kernel().install(rt, gp, image_end);
+    host::set_scheduler(&host::kernel());
+}
+```
+
+See `docs/ARCHITECTURE.md` for the layer split and `src/host/RISK_ASSESSMENT.md` for what has moved there and the migration plan.
 
 For heavily measured guest leaves, a profile may register a native implementation with `Runtime::register_native_fast_path()`. Generated profile code can enter it through `Runtime::invoke_native_fast_path()`. The native implementation stays in the profile; the reusable runtime contains no game address.
 
